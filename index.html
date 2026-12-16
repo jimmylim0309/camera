@@ -163,10 +163,10 @@
     <section id="cameraStage" class="no-print w-full flex-1 flex flex-col items-center justify-center gap-4">
       <div class="relative w-full max-w-md aspect-[3/4] bg-[#141414] rounded-3xl overflow-hidden shadow-xl border-4 border-white">
         <!-- Live Video -->
-        <video id="cameraVideo" autoplay playsinline muted class="w-full h-full object-cover transition-transform duration-200"></video>
+        <video id="cameraVideo" autoplay playsinline muted class="w-full h-full object-contain transition-transform duration-150"></video>
 
         <!-- Live Thermal Filter Preview Canvas (optional toggle) -->
-        <canvas id="liveThermalCanvas" class="hidden absolute inset-0 w-full h-full object-cover"></canvas>
+        <canvas id="liveThermalCanvas" class="hidden absolute inset-0 w-full h-full object-contain"></canvas>
 
         <!-- Camera Fallback Overlay (when no camera / permission denied) -->
         <div id="cameraFallback" class="hidden absolute inset-0 flex flex-col items-center justify-center text-center p-6 bg-neutral-900 text-white gap-4">
@@ -196,9 +196,14 @@
             <span id="liveFilterLabel">실시간 감열지 필터 OFF</span>
           </button>
 
-          <button id="sampleQuickBtn" type="button" title="샘플 사진 테스트" class="pointer-events-auto px-2.5 py-1.5 rounded-full text-[11px] font-medium backdrop-blur-md bg-black/45 text-white/90 border border-white/20 hover:bg-black/65 transition-colors">
-            샘플
-          </button>
+          <div class="pointer-events-auto flex items-center gap-1.5">
+            <button id="cropModeToggleBtn" type="button" class="px-2.5 py-1.5 rounded-full text-[11px] font-semibold backdrop-blur-md bg-black/45 text-white border border-white/20 hover:bg-black/65 transition-colors">
+              전체 화각(원본)
+            </button>
+            <button id="sampleQuickBtn" type="button" title="샘플 사진 테스트" class="px-2.5 py-1.5 rounded-full text-[11px] font-medium backdrop-blur-md bg-black/45 text-white/90 border border-white/20 hover:bg-black/65 transition-colors">
+              샘플
+            </button>
+          </div>
         </div>
 
         <!-- Viewfinder Guide Frame -->
@@ -217,6 +222,16 @@
 
         <!-- Shutter Flash Overlay -->
         <div id="flashOverlay" class="pointer-events-none hidden absolute inset-0 bg-white z-30"></div>
+      </div>
+
+      <!-- Camera Zoom / Framing Bar -->
+      <div class="w-full max-w-md bg-white/80 backdrop-blur-sm rounded-2xl border border-black/10 px-4 py-2 flex items-center gap-3 shadow-sm">
+        <div class="flex items-center gap-1.5 text-xs font-semibold text-neutral-700 shrink-0">
+          <i data-lucide="zoom-in" class="w-3.5 h-3.5"></i>
+          <span>화각/줌</span>
+        </div>
+        <input id="zoomSlider" type="range" min="1" max="2.5" step="0.1" value="1" class="flex-1" />
+        <span id="zoomValLabel" class="text-xs font-mono font-bold text-neutral-800 w-10 text-right">1.0x</span>
       </div>
 
       <!-- Camera Action Bar -->
@@ -502,6 +517,12 @@
         autoCut: true,
         autoPrint: true,
         facingMode: 'user',
+        cropMode: 'contain', // 'contain' (full FOV) or 'cover' (fill 3:4)
+        zoom: 1.0,
+        zoomMin: 1.0,
+        zoomMax: 2.5,
+        zoomStep: 0.1,
+        hardwareZoom: false,
         liveFilter: false,
         receiptSeq: 1,
         capturedImage: null, // HTMLCanvasElement holding raw captured photo
@@ -592,6 +613,9 @@
         uploadBtn: document.getElementById('uploadBtn'),
         shutterBtn: document.getElementById('shutterBtn'),
         flipCameraBtn: document.getElementById('flipCameraBtn'),
+        cropModeToggleBtn: document.getElementById('cropModeToggleBtn'),
+        zoomSlider: document.getElementById('zoomSlider'),
+        zoomValLabel: document.getElementById('zoomValLabel'),
         cameraModeLabel: document.getElementById('cameraModeLabel'),
         fileInput: document.getElementById('fileInput'),
 
@@ -746,14 +770,39 @@
             video: {
               facingMode: state.facingMode,
               width: { ideal: 1280 },
-              height: { ideal: 1600 }
+              height: { ideal: 960 },
+              aspectRatio: { ideal: 4 / 3 }
             },
             audio: false
           });
           state.stream = stream;
           el.cameraVideo.srcObject = stream;
-          el.cameraVideo.style.transform = state.facingMode === 'user' ? 'scaleX(-1)' : 'scaleX(1)';
           el.cameraModeLabel.textContent = state.facingMode === 'user' ? '전면 카메라' : '후면 카메라';
+
+          // Check hardware zoom capability & default to widest available zoom
+          state.hardwareZoom = false;
+          state.zoomMin = 1.0;
+          state.zoomMax = 2.5;
+          state.zoomStep = 0.1;
+          state.zoom = 1.0;
+
+          const track = stream.getVideoTracks()[0];
+          if (track && typeof track.getCapabilities === 'function') {
+            try {
+              const caps = track.getCapabilities();
+              if (caps && caps.zoom && typeof caps.zoom.min === 'number' && caps.zoom.max > caps.zoom.min) {
+                state.hardwareZoom = true;
+                state.zoomMin = caps.zoom.min;
+                state.zoomMax = caps.zoom.max;
+                state.zoomStep = caps.zoom.step || 0.1;
+                state.zoom = caps.zoom.min;
+                await track.applyConstraints({ advanced: [{ zoom: state.zoom }] });
+              }
+            } catch (_) {}
+          }
+
+          syncZoomUI();
+          applyPreviewTransform();
           await el.cameraVideo.play();
           if (state.liveFilter) startLiveFilterLoop();
         } catch (err) {
@@ -773,11 +822,83 @@
         }
       }
 
+      function syncZoomUI() {
+        el.zoomSlider.min = String(state.zoomMin);
+        el.zoomSlider.max = String(state.zoomMax);
+        el.zoomSlider.step = String(state.zoomStep);
+        el.zoomSlider.value = String(state.zoom);
+        el.zoomValLabel.textContent = `${Number(state.zoom).toFixed(1)}x`;
+      }
+
+      function applyPreviewTransform() {
+        const flipX = state.facingMode === 'user' ? -1 : 1;
+        const swScale = state.hardwareZoom ? 1 : state.zoom;
+        el.cameraVideo.style.transform = `scaleX(${flipX}) scale(${swScale})`;
+        el.liveThermalCanvas.style.transform = `scale(${swScale})`;
+      }
+
+      function syncCropModeUI() {
+        const isContain = state.cropMode === 'contain';
+        el.cropModeToggleBtn.textContent = isContain ? '전체 화각(원본)' : '꽉 채우기(크롭)';
+        el.cameraVideo.classList.toggle('object-contain', isContain);
+        el.cameraVideo.classList.toggle('object-cover', !isContain);
+        el.liveThermalCanvas.classList.toggle('object-contain', isContain);
+        el.liveThermalCanvas.classList.toggle('object-cover', !isContain);
+      }
+
+      el.cropModeToggleBtn.addEventListener('click', () => {
+        state.cropMode = state.cropMode === 'contain' ? 'cover' : 'contain';
+        syncCropModeUI();
+        if (state.liveFilter && state.stream) startLiveFilterLoop();
+      });
+
+      el.zoomSlider.addEventListener('input', async (e) => {
+        state.zoom = Number(e.target.value);
+        el.zoomValLabel.textContent = `${state.zoom.toFixed(1)}x`;
+        if (state.hardwareZoom && state.stream) {
+          const track = state.stream.getVideoTracks()[0];
+          if (track) {
+            try {
+              await track.applyConstraints({ advanced: [{ zoom: state.zoom }] });
+            } catch (_) {}
+          }
+        }
+        applyPreviewTransform();
+      });
+
+      function drawCameraSource(ctx, source, destW, destH, cropMode, softwareZoom) {
+        const srcW = source.videoWidth || source.width;
+        const srcH = source.videoHeight || source.height;
+        if (!srcW || !srcH) return;
+
+        let sw = srcW;
+        let sh = srcH;
+        if (cropMode === 'cover') {
+          const srcRatio = srcW / srcH;
+          const destRatio = destW / destH;
+          if (srcRatio > destRatio) {
+            sw = srcH * destRatio;
+          } else {
+            sh = srcW / destRatio;
+          }
+        }
+        // Apply software zoom by narrowing source crop from center
+        if (softwareZoom > 1.001) {
+          sw = sw / softwareZoom;
+          sh = sh / softwareZoom;
+        }
+        const sx = (srcW - sw) / 2;
+        const sy = (srcH - sh) / 2;
+        ctx.drawImage(source, sx, sy, sw, sh, 0, 0, destW, destH);
+      }
+
       function startLiveFilterLoop() {
         if (state.liveRafId) cancelAnimationFrame(state.liveRafId);
         const ctx = el.liveThermalCanvas.getContext('2d', { willReadFrequently: true });
+        const vw = el.cameraVideo.videoWidth || 640;
+        const vh = el.cameraVideo.videoHeight || 480;
         const targetW = 192;
-        const targetH = 256;
+        const targetH = state.cropMode === 'contain' ? Math.max(120, Math.round(targetW * (vh / vw))) : 256;
         el.liveThermalCanvas.width = targetW;
         el.liveThermalCanvas.height = targetH;
 
@@ -789,7 +910,8 @@
               ctx.translate(targetW, 0);
               ctx.scale(-1, 1);
             }
-            drawCover(ctx, el.cameraVideo, targetW, targetH);
+            const swZoom = state.hardwareZoom ? 1 : state.zoom;
+            drawCameraSource(ctx, el.cameraVideo, targetW, targetH, state.cropMode, swZoom);
             ctx.restore();
             applyToneAndDither(ctx, targetW, targetH, state.brightness, state.contrast, state.dither);
           }
@@ -883,16 +1005,21 @@
       }
 
       function captureFromVideo() {
+        const vw = el.cameraVideo.videoWidth || 1280;
+        const vh = el.cameraVideo.videoHeight || 960;
         const capCanvas = document.createElement('canvas');
         capCanvas.width = 720;
-        capCanvas.height = 960;
+        capCanvas.height = state.cropMode === 'contain'
+          ? Math.max(360, Math.round(720 * (vh / vw)))
+          : 960;
         const ctx = capCanvas.getContext('2d');
         ctx.save();
         if (state.facingMode === 'user') {
           ctx.translate(capCanvas.width, 0);
           ctx.scale(-1, 1);
         }
-        drawCover(ctx, el.cameraVideo, capCanvas.width, capCanvas.height);
+        const swZoom = state.hardwareZoom ? 1 : state.zoom;
+        drawCameraSource(ctx, el.cameraVideo, capCanvas.width, capCanvas.height, state.cropMode, swZoom);
         ctx.restore();
         state.capturedImage = capCanvas;
         state.receiptSeq += 1;
