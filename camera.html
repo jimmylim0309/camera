@@ -1,0 +1,1455 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>감열지 포토부스 · 영수증 카메라</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --paper-bg: #FAF9F6;
+      --booth-bg: #EFECE6;
+      --ink: #141414;
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      font-family: 'Inter', 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--booth-bg);
+      color: var(--ink);
+      margin: 0;
+      overscroll-behavior: none;
+    }
+
+    /* Serrated receipt edge effect */
+    .receipt-paper {
+      background: #FFFFFF;
+      box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.16), 0 2px 6px rgba(0, 0, 0, 0.06);
+      position: relative;
+    }
+    .receipt-paper::before,
+    .receipt-paper::after {
+      content: "";
+      display: block;
+      height: 8px;
+      width: 100%;
+      background-size: 14px 8px;
+      background-repeat: repeat-x;
+    }
+    .receipt-paper::before {
+      background-image: linear-gradient(135deg, var(--booth-bg) 50%, transparent 50%),
+                        linear-gradient(225deg, var(--booth-bg) 50%, transparent 50%);
+      background-position: top left;
+      margin-bottom: -1px;
+    }
+    .receipt-paper::after {
+      background-image: linear-gradient(315deg, var(--booth-bg) 50%, transparent 50%),
+                        linear-gradient(45deg, var(--booth-bg) 50%, transparent 50%);
+      background-position: bottom left;
+      margin-top: -1px;
+    }
+
+    /* Custom range slider */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      background: #E2DFD7;
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #141414;
+      cursor: pointer;
+      border: 2px solid #FFFFFF;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+    }
+
+    /* Countdown pulse */
+    @keyframes countPop {
+      0% { transform: scale(0.6); opacity: 0; }
+      30% { transform: scale(1.1); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .count-pop {
+      animation: countPop 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes flashFade {
+      0% { opacity: 0.95; }
+      100% { opacity: 0; }
+    }
+    .flash-active {
+      animation: flashFade 0.38s ease-out forwards;
+    }
+
+    /* Print styles */
+    @media print {
+      body {
+        background: #FFFFFF !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .print-only-container {
+        display: flex !important;
+        justify-content: center !important;
+        align-items: flex-start !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        box-shadow: none !important;
+      }
+      .receipt-paper {
+        box-shadow: none !important;
+      }
+      .receipt-paper::before,
+      .receipt-paper::after {
+        display: none !important;
+      }
+      #receiptCanvas {
+        max-width: 100% !important;
+        height: auto !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Kiosk Header -->
+  <header class="no-print sticky top-0 z-30 bg-[#EFECE6]/90 backdrop-blur-md border-b border-black/10 px-4 py-3">
+    <div class="max-w-xl mx-auto flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-[#141414] text-white flex items-center justify-center shrink-0 shadow-sm">
+          <i data-lucide="receipt" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-sm sm:text-base font-bold tracking-tight truncate leading-tight">감열지 포토부스</h1>
+          <p class="text-[11px] text-neutral-600 truncate" id="headerPaperBadge">58mm (384px) · Floyd-Steinberg</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <!-- Bluetooth Status Pill -->
+        <button id="btQuickBtn" type="button" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors bg-white border-black/15 text-neutral-700 hover:bg-neutral-100">
+          <span id="btDot" class="w-2 h-2 rounded-full bg-neutral-400"></span>
+          <span id="btBadgeText" class="max-w-[90px] truncate">프린터 미연결</span>
+        </button>
+
+        <!-- Settings Drawer Toggle -->
+        <button id="openSettingsBtn" type="button" aria-label="설정 열기" class="w-9 h-9 rounded-full bg-white border border-black/15 flex items-center justify-center hover:bg-neutral-100 transition-colors">
+          <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Kiosk Stage -->
+  <main class="flex-1 flex flex-col items-center justify-between max-w-xl w-full mx-auto px-4 py-4 gap-4">
+
+    <!-- MODE 1: CAMERA VIEWFINDER -->
+    <section id="cameraStage" class="no-print w-full flex-1 flex flex-col items-center justify-center gap-4">
+      <div class="relative w-full max-w-md aspect-[3/4] bg-[#141414] rounded-3xl overflow-hidden shadow-xl border-4 border-white">
+        <!-- Live Video -->
+        <video id="cameraVideo" autoplay playsinline muted class="w-full h-full object-cover transition-transform duration-200"></video>
+
+        <!-- Live Thermal Filter Preview Canvas (optional toggle) -->
+        <canvas id="liveThermalCanvas" class="hidden absolute inset-0 w-full h-full object-cover"></canvas>
+
+        <!-- Camera Fallback Overlay (when no camera / permission denied) -->
+        <div id="cameraFallback" class="hidden absolute inset-0 flex flex-col items-center justify-center text-center p-6 bg-neutral-900 text-white gap-4">
+          <div class="w-14 h-14 rounded-2xl bg-white/10 flex items-center justify-center">
+            <i data-lucide="camera-off" class="w-7 h-7 text-neutral-300"></i>
+          </div>
+          <div class="space-y-1">
+            <p class="text-sm font-semibold">카메라를 사용할 수 없습니다</p>
+            <p id="cameraErrorMsg" class="text-xs text-neutral-400 leading-relaxed">권한이 거부되었거나 카메라가 없는 환경입니다.<br/>사진을 업로드하거나 샘플 사진으로 바로 테스트해 보세요.</p>
+          </div>
+          <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+            <button id="fallbackUploadBtn" type="button" class="px-4 py-2.5 rounded-xl bg-white text-[#141414] text-xs font-bold hover:bg-neutral-200 transition-colors flex items-center gap-1.5">
+              <i data-lucide="image-plus" class="w-4 h-4"></i>
+              사진 불러오기
+            </button>
+            <button id="samplePhotoBtn" type="button" class="px-4 py-2.5 rounded-xl bg-white/15 text-white text-xs font-semibold hover:bg-white/25 transition-colors flex items-center gap-1.5">
+              <i data-lucide="sparkles" class="w-4 h-4"></i>
+              샘플 테스트
+            </button>
+          </div>
+        </div>
+
+        <!-- Top Viewfinder Controls -->
+        <div class="absolute top-3 left-3 right-3 flex items-center justify-between pointer-events-none">
+          <button id="liveFilterToggleBtn" type="button" class="pointer-events-auto px-3 py-1.5 rounded-full text-[11px] font-semibold backdrop-blur-md bg-black/45 text-white border border-white/20 flex items-center gap-1.5 hover:bg-black/65 transition-colors">
+            <i data-lucide="contrast" class="w-3.5 h-3.5"></i>
+            <span id="liveFilterLabel">실시간 감열지 필터 OFF</span>
+          </button>
+
+          <button id="sampleQuickBtn" type="button" title="샘플 사진 테스트" class="pointer-events-auto px-2.5 py-1.5 rounded-full text-[11px] font-medium backdrop-blur-md bg-black/45 text-white/90 border border-white/20 hover:bg-black/65 transition-colors">
+            샘플
+          </button>
+        </div>
+
+        <!-- Viewfinder Guide Frame -->
+        <div class="pointer-events-none absolute inset-5 border border-white/25 rounded-2xl">
+          <div class="absolute bottom-2.5 left-0 right-0 text-center">
+            <span id="viewfinderStoreTag" class="inline-block px-2.5 py-0.5 rounded-full bg-black/45 backdrop-blur-sm text-[11px] text-white/90 font-medium tracking-wide">
+              감성 포토부스
+            </span>
+          </div>
+        </div>
+
+        <!-- 3-Second Countdown Overlay -->
+        <div id="countdownOverlay" class="hidden absolute inset-0 bg-black/45 backdrop-blur-[2px] flex items-center justify-center z-20">
+          <span id="countdownNumber" class="text-8xl font-black text-white drop-shadow-lg select-none">3</span>
+        </div>
+
+        <!-- Shutter Flash Overlay -->
+        <div id="flashOverlay" class="pointer-events-none hidden absolute inset-0 bg-white z-30"></div>
+      </div>
+
+      <!-- Camera Action Bar -->
+      <div class="w-full max-w-md flex items-center justify-around py-2">
+        <!-- Upload Photo -->
+        <button id="uploadBtn" type="button" class="flex flex-col items-center gap-1 text-neutral-700 hover:text-black transition-colors">
+          <div class="w-12 h-12 rounded-2xl bg-white border border-black/15 shadow-sm flex items-center justify-center">
+            <i data-lucide="image-plus" class="w-5 h-5"></i>
+          </div>
+          <span class="text-[11px] font-medium">사진 선택</span>
+        </button>
+
+        <!-- 3s Countdown Shutter Button -->
+        <button id="shutterBtn" type="button" aria-label="3초 타이머 촬영" class="group relative w-20 h-20 rounded-full bg-white border-4 border-[#141414] shadow-lg flex items-center justify-center active:scale-95 transition-transform">
+          <div class="w-16 h-16 rounded-full bg-[#141414] group-hover:bg-neutral-800 transition-colors flex flex-col items-center justify-center text-white">
+            <i data-lucide="camera" class="w-6 h-6"></i>
+            <span class="text-[10px] font-bold mt-0.5">3초</span>
+          </div>
+        </button>
+
+        <!-- Flip Front/Rear Camera -->
+        <button id="flipCameraBtn" type="button" class="flex flex-col items-center gap-1 text-neutral-700 hover:text-black transition-colors">
+          <div class="w-12 h-12 rounded-2xl bg-white border border-black/15 shadow-sm flex items-center justify-center">
+            <i data-lucide="refresh-cw" class="w-5 h-5"></i>
+          </div>
+          <span class="text-[11px] font-medium" id="cameraModeLabel">전면/후면</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- MODE 2: RECEIPT PREVIEW & PRINT -->
+    <section id="previewStage" class="hidden w-full flex-1 flex flex-col items-center gap-4">
+      <!-- Receipt Canvas Card -->
+      <div class="print-only-container w-full flex justify-center overflow-x-auto py-2">
+        <div class="receipt-paper inline-block">
+          <canvas id="receiptCanvas" class="block max-w-full h-auto mx-auto"></canvas>
+        </div>
+      </div>
+
+      <!-- Quick Tone Adjustment Bar (visible right below receipt for instant tweaking) -->
+      <div class="no-print w-full max-w-md bg-white/85 backdrop-blur-sm rounded-2xl border border-black/10 p-3.5 space-y-2.5 shadow-sm">
+        <div class="flex items-center justify-between text-xs font-semibold text-neutral-700">
+          <span>실시간 감열지 명암 보정</span>
+          <button id="resetToneQuickBtn" type="button" class="text-[11px] text-neutral-500 hover:text-black underline">초기화</button>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <label class="block space-y-1">
+            <div class="flex justify-between text-[11px] text-neutral-600">
+              <span>밝기</span>
+              <span id="quickBrightnessVal">0</span>
+            </div>
+            <input id="quickBrightness" type="range" min="-80" max="80" value="0" class="w-full" />
+          </label>
+          <label class="block space-y-1">
+            <div class="flex justify-between text-[11px] text-neutral-600">
+              <span>대비</span>
+              <span id="quickContrastVal">15</span>
+            </div>
+            <input id="quickContrast" type="range" min="-60" max="80" value="15" class="w-full" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Print & Export Actions -->
+      <div class="no-print w-full max-w-md space-y-2.5 pb-4">
+        <button id="btPrintBtn" type="button" class="w-full py-3.5 px-5 rounded-2xl bg-[#141414] text-white font-bold text-sm shadow-lg hover:bg-neutral-800 active:scale-[0.99] transition-all flex items-center justify-center gap-2">
+          <i data-lucide="printer" class="w-5 h-5"></i>
+          <span id="btPrintBtnText">블루투스 영수증 출력</span>
+        </button>
+
+        <div class="grid grid-cols-3 gap-2">
+          <button id="retakeBtn" type="button" class="py-2.5 px-3 rounded-xl bg-white border border-black/15 text-xs font-semibold hover:bg-neutral-100 transition-colors flex items-center justify-center gap-1.5">
+            <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+            다시 찍기
+          </button>
+          <button id="savePngBtn" type="button" class="py-2.5 px-3 rounded-xl bg-white border border-black/15 text-xs font-semibold hover:bg-neutral-100 transition-colors flex items-center justify-center gap-1.5">
+            <i data-lucide="download" class="w-4 h-4"></i>
+            이미지 저장
+          </button>
+          <button id="browserPrintBtn" type="button" class="py-2.5 px-3 rounded-xl bg-white border border-black/15 text-xs font-semibold hover:bg-neutral-100 transition-colors flex items-center justify-center gap-1.5">
+            <i data-lucide="file-text" class="w-4 h-4"></i>
+            브라우저 인쇄
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Hidden File Input -->
+    <input id="fileInput" type="file" accept="image/*" class="hidden" />
+  </main>
+
+  <!-- Settings Drawer Overlay -->
+  <div id="settingsBackdrop" class="no-print hidden fixed inset-0 bg-black/40 backdrop-blur-[2px] z-40 transition-opacity"></div>
+
+  <!-- Settings Drawer Panel -->
+  <aside id="settingsDrawer" class="no-print fixed top-0 right-0 bottom-0 w-full max-w-sm bg-[#FAF9F6] z-50 shadow-2xl transform translate-x-full transition-transform duration-300 flex flex-col">
+    <div class="px-5 py-4 border-b border-black/10 flex items-center justify-between bg-white">
+      <div class="flex items-center gap-2">
+        <i data-lucide="settings-2" class="w-5 h-5"></i>
+        <h2 class="text-base font-bold">포토부스 & 프린터 설정</h2>
+      </div>
+      <button id="closeSettingsBtn" type="button" aria-label="설정 닫기" class="w-8 h-8 rounded-full hover:bg-neutral-100 flex items-center justify-center">
+        <i data-lucide="x" class="w-5 h-5"></i>
+      </button>
+    </div>
+
+    <div class="flex-1 overflow-y-auto p-5 space-y-6">
+
+      <!-- 1. Bluetooth ESC/POS Printer -->
+      <section class="space-y-3">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-neutral-500">1. 블루투스 ESC/POS 프린터</h3>
+        <div class="bg-white rounded-2xl border border-black/10 p-4 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <p class="text-sm font-bold" id="drawerBtStatus">연결된 프린터 없음</p>
+              <p class="text-[11px] text-neutral-500" id="drawerBtSub">Android Chrome · BLE GATT / SPP 지원</p>
+            </div>
+            <button id="drawerBtConnectBtn" type="button" class="px-3.5 py-2 rounded-xl bg-[#141414] text-white text-xs font-bold hover:bg-neutral-800 transition-colors shrink-0">
+              프린터 연결
+            </button>
+          </div>
+
+          <!-- Progress bar for printing -->
+          <div id="printProgressWrap" class="hidden space-y-1">
+            <div class="flex justify-between text-[11px] font-medium text-neutral-600">
+              <span>데이터 전송 중...</span>
+              <span id="printProgressPct">0%</span>
+            </div>
+            <div class="w-full h-2 bg-neutral-200 rounded-full overflow-hidden">
+              <div id="printProgressBar" class="h-full bg-[#141414] transition-all duration-150" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <label class="flex items-center justify-between pt-2 border-t border-black/5 cursor-pointer">
+            <span class="text-xs font-medium text-neutral-700">출력 후 자동 용지 컷팅 (GS V)</span>
+            <input id="autoCutToggle" type="checkbox" checked class="w-4 h-4 accent-[#141414] rounded" />
+          </label>
+
+          <div id="btSupportNote" class="text-[11px] leading-relaxed text-amber-800 bg-amber-50 border border-amber-200/80 rounded-xl p-2.5">
+            <strong>안내:</strong> Web Bluetooth는 Android Chrome(HTTPS)에서 동작합니다. 미지원 브라우저나 프린터 미연결 시에도 <strong>이미지 저장(PNG)</strong> 및 <strong>브라우저 인쇄</strong>로 즉시 테스트할 수 있습니다.
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Paper Width -->
+      <section class="space-y-3">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-neutral-500">2. 감열지 용지 너비</h3>
+        <div class="grid grid-cols-2 gap-2.5">
+          <button type="button" data-width="384" class="paper-width-btn py-3 px-3 rounded-2xl border-2 text-left transition-all bg-white border-[#141414] shadow-sm">
+            <div class="text-sm font-bold">58mm</div>
+            <div class="text-[11px] text-neutral-500">384px 도트 너비</div>
+          </button>
+          <button type="button" data-width="576" class="paper-width-btn py-3 px-3 rounded-2xl border-2 text-left transition-all bg-white border-black/10 hover:border-black/30">
+            <div class="text-sm font-bold">80mm</div>
+            <div class="text-[11px] text-neutral-500">576px 도트 너비</div>
+          </button>
+        </div>
+      </section>
+
+      <!-- 3. Dithering & Tone -->
+      <section class="space-y-3">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-neutral-500">3. 감열지 디더링 & 명암</h3>
+        <div class="bg-white rounded-2xl border border-black/10 p-4 space-y-3.5">
+          <label class="flex items-center justify-between cursor-pointer">
+            <div>
+              <p class="text-xs font-bold">Floyd-Steinberg 1-bit 디더링</p>
+              <p class="text-[11px] text-neutral-500">흑백 점묘 패턴으로 영수증 질감 구현</p>
+            </div>
+            <input id="ditherToggle" type="checkbox" checked class="w-4 h-4 accent-[#141414]" />
+          </label>
+
+          <label class="block space-y-1.5 pt-2 border-t border-black/5">
+            <div class="flex justify-between text-xs font-medium">
+              <span>밝기 (Brightness)</span>
+              <span id="drawerBrightnessVal" class="font-mono">0</span>
+            </div>
+            <input id="drawerBrightness" type="range" min="-80" max="80" value="0" class="w-full" />
+          </label>
+
+          <label class="block space-y-1.5">
+            <div class="flex justify-between text-xs font-medium">
+              <span>대비 (Contrast)</span>
+              <span id="drawerContrastVal" class="font-mono">15</span>
+            </div>
+            <input id="drawerContrast" type="range" min="-60" max="80" value="15" class="w-full" />
+          </label>
+        </div>
+      </section>
+
+      <!-- 4. Store Frame Customization -->
+      <section class="space-y-3">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-neutral-500">4. 매장 프레임 커스터마이징</h3>
+        <div class="bg-white rounded-2xl border border-black/10 p-4 space-y-3">
+          <label class="block space-y-1">
+            <span class="text-xs font-semibold text-neutral-700">매장명 (상단 헤더)</span>
+            <input id="storeNameInput" type="text" maxlength="28" value="감성 포토부스" placeholder="예: 카페 오로라" class="w-full px-3 py-2 rounded-xl border border-black/15 text-sm focus:outline-none focus:border-[#141414]" />
+          </label>
+
+          <label class="flex items-center justify-between py-1 cursor-pointer">
+            <span class="text-xs font-semibold text-neutral-700">현재 날짜/시간 스탬프 표시</span>
+            <input id="timestampToggle" type="checkbox" checked class="w-4 h-4 accent-[#141414]" />
+          </label>
+
+          <label class="block space-y-1">
+            <span class="text-xs font-semibold text-neutral-700">하단 메시지 (인스타/감사 문구)</span>
+            <textarea id="footerMsgInput" rows="2" maxlength="80" placeholder="예: @my_store · 방문해 주셔서 감사합니다!" class="w-full px-3 py-2 rounded-xl border border-black/15 text-sm resize-none focus:outline-none focus:border-[#141414]">@my_store_official · 오늘의 순간을 간직하세요</textarea>
+          </label>
+        </div>
+      </section>
+
+    </div>
+
+    <div class="p-4 border-t border-black/10 bg-white">
+      <button id="doneSettingsBtn" type="button" class="w-full py-3 rounded-xl bg-[#141414] text-white text-sm font-bold hover:bg-neutral-800 transition-colors">
+        설정 완료
+      </button>
+    </div>
+  </aside>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="no-print pointer-events-none fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-full bg-[#141414] text-white text-xs font-semibold shadow-xl opacity-0 transition-opacity duration-200 whitespace-nowrap max-w-[90vw] truncate"></div>
+
+  <script>
+    (() => {
+      // ---------- App State ----------
+      const STORAGE_KEY = 'thermal_booth_settings_v1';
+      const state = {
+        paperWidth: 384, // 384 (58mm) or 576 (80mm)
+        brightness: 0,
+        contrast: 15,
+        dither: true,
+        storeName: '감성 포토부스',
+        showTimestamp: true,
+        footerMessage: '@my_store_official · 오늘의 순간을 간직하세요',
+        autoCut: true,
+        facingMode: 'user',
+        liveFilter: false,
+        receiptSeq: 1,
+        capturedImage: null, // HTMLCanvasElement holding raw captured photo
+        stream: null,
+        liveRafId: null,
+        countdownTimer: null,
+        isCountingDown: false,
+        bt: {
+          device: null,
+          server: null,
+          characteristic: null,
+          isConnected: false,
+          isPrinting: false
+        }
+      };
+
+      // Load saved settings safely
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+        if (saved) {
+          if (saved.paperWidth === 384 || saved.paperWidth === 576) state.paperWidth = saved.paperWidth;
+          if (typeof saved.brightness === 'number') state.brightness = saved.brightness;
+          if (typeof saved.contrast === 'number') state.contrast = saved.contrast;
+          if (typeof saved.dither === 'boolean') state.dither = saved.dither;
+          if (typeof saved.storeName === 'string') state.storeName = saved.storeName;
+          if (typeof saved.showTimestamp === 'boolean') state.showTimestamp = saved.showTimestamp;
+          if (typeof saved.footerMessage === 'string') state.footerMessage = saved.footerMessage;
+          if (typeof saved.autoCut === 'boolean') state.autoCut = saved.autoCut;
+        }
+      } catch (_) {}
+
+      function saveSettings() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            paperWidth: state.paperWidth,
+            brightness: state.brightness,
+            contrast: state.contrast,
+            dither: state.dither,
+            storeName: state.storeName,
+            showTimestamp: state.showTimestamp,
+            footerMessage: state.footerMessage,
+            autoCut: state.autoCut
+          }));
+        } catch (_) {}
+      }
+
+      // ---------- DOM Elements ----------
+      const el = {
+        headerPaperBadge: document.getElementById('headerPaperBadge'),
+        btQuickBtn: document.getElementById('btQuickBtn'),
+        btDot: document.getElementById('btDot'),
+        btBadgeText: document.getElementById('btBadgeText'),
+        openSettingsBtn: document.getElementById('openSettingsBtn'),
+        closeSettingsBtn: document.getElementById('closeSettingsBtn'),
+        doneSettingsBtn: document.getElementById('doneSettingsBtn'),
+        settingsBackdrop: document.getElementById('settingsBackdrop'),
+        settingsDrawer: document.getElementById('settingsDrawer'),
+
+        cameraStage: document.getElementById('cameraStage'),
+        previewStage: document.getElementById('previewStage'),
+        cameraVideo: document.getElementById('cameraVideo'),
+        liveThermalCanvas: document.getElementById('liveThermalCanvas'),
+        cameraFallback: document.getElementById('cameraFallback'),
+        cameraErrorMsg: document.getElementById('cameraErrorMsg'),
+        fallbackUploadBtn: document.getElementById('fallbackUploadBtn'),
+        samplePhotoBtn: document.getElementById('samplePhotoBtn'),
+        sampleQuickBtn: document.getElementById('sampleQuickBtn'),
+        liveFilterToggleBtn: document.getElementById('liveFilterToggleBtn'),
+        liveFilterLabel: document.getElementById('liveFilterLabel'),
+        viewfinderStoreTag: document.getElementById('viewfinderStoreTag'),
+        countdownOverlay: document.getElementById('countdownOverlay'),
+        countdownNumber: document.getElementById('countdownNumber'),
+        flashOverlay: document.getElementById('flashOverlay'),
+
+        uploadBtn: document.getElementById('uploadBtn'),
+        shutterBtn: document.getElementById('shutterBtn'),
+        flipCameraBtn: document.getElementById('flipCameraBtn'),
+        cameraModeLabel: document.getElementById('cameraModeLabel'),
+        fileInput: document.getElementById('fileInput'),
+
+        receiptCanvas: document.getElementById('receiptCanvas'),
+        quickBrightness: document.getElementById('quickBrightness'),
+        quickContrast: document.getElementById('quickContrast'),
+        quickBrightnessVal: document.getElementById('quickBrightnessVal'),
+        quickContrastVal: document.getElementById('quickContrastVal'),
+        resetToneQuickBtn: document.getElementById('resetToneQuickBtn'),
+
+        btPrintBtn: document.getElementById('btPrintBtn'),
+        btPrintBtnText: document.getElementById('btPrintBtnText'),
+        retakeBtn: document.getElementById('retakeBtn'),
+        savePngBtn: document.getElementById('savePngBtn'),
+        browserPrintBtn: document.getElementById('browserPrintBtn'),
+
+        drawerBtStatus: document.getElementById('drawerBtStatus'),
+        drawerBtSub: document.getElementById('drawerBtSub'),
+        drawerBtConnectBtn: document.getElementById('drawerBtConnectBtn'),
+        printProgressWrap: document.getElementById('printProgressWrap'),
+        printProgressPct: document.getElementById('printProgressPct'),
+        printProgressBar: document.getElementById('printProgressBar'),
+        autoCutToggle: document.getElementById('autoCutToggle'),
+        btSupportNote: document.getElementById('btSupportNote'),
+
+        paperWidthBtns: document.querySelectorAll('.paper-width-btn'),
+        ditherToggle: document.getElementById('ditherToggle'),
+        drawerBrightness: document.getElementById('drawerBrightness'),
+        drawerContrast: document.getElementById('drawerContrast'),
+        drawerBrightnessVal: document.getElementById('drawerBrightnessVal'),
+        drawerContrastVal: document.getElementById('drawerContrastVal'),
+        storeNameInput: document.getElementById('storeNameInput'),
+        timestampToggle: document.getElementById('timestampToggle'),
+        footerMsgInput: document.getElementById('footerMsgInput'),
+
+        toast: document.getElementById('toast')
+      };
+
+      // ---------- Toast Helper ----------
+      let toastTimer = null;
+      function showToast(msg, duration = 2600) {
+        el.toast.textContent = msg;
+        el.toast.classList.remove('opacity-0');
+        el.toast.classList.add('opacity-100');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          el.toast.classList.remove('opacity-100');
+          el.toast.classList.add('opacity-0');
+        }, duration);
+      }
+
+      // ---------- Beep Sound (Web Audio API) ----------
+      function playBeep(freq = 880, duration = 0.08) {
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          const ctx = new AudioCtx();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, ctx.currentTime);
+          gain.gain.setValueAtTime(0.08, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          osc.stop(ctx.currentTime + duration);
+        } catch (_) {}
+      }
+
+      // ---------- Settings UI Sync ----------
+      function syncUI() {
+        const mm = state.paperWidth === 576 ? '80mm' : '58mm';
+        const ditherLabel = state.dither ? 'Floyd-Steinberg' : '그레이스케일';
+        el.headerPaperBadge.textContent = `${mm} (${state.paperWidth}px) · ${ditherLabel}`;
+        el.viewfinderStoreTag.textContent = state.storeName.trim() || '감성 포토부스';
+
+        el.quickBrightness.value = state.brightness;
+        el.quickContrast.value = state.contrast;
+        el.quickBrightnessVal.textContent = state.brightness;
+        el.quickContrastVal.textContent = state.contrast;
+
+        el.drawerBrightness.value = state.brightness;
+        el.drawerContrast.value = state.contrast;
+        el.drawerBrightnessVal.textContent = state.brightness;
+        el.drawerContrastVal.textContent = state.contrast;
+
+        el.ditherToggle.checked = state.dither;
+        el.storeNameInput.value = state.storeName;
+        el.timestampToggle.checked = state.showTimestamp;
+        el.footerMsgInput.value = state.footerMessage;
+        el.autoCutToggle.checked = state.autoCut;
+
+        el.paperWidthBtns.forEach((btn) => {
+          const w = Number(btn.dataset.width);
+          if (w === state.paperWidth) {
+            btn.classList.remove('border-black/10');
+            btn.classList.add('border-[#141414]', 'shadow-sm');
+          } else {
+            btn.classList.add('border-black/10');
+            btn.classList.remove('border-[#141414]', 'shadow-sm');
+          }
+        });
+
+        updateBluetoothUI();
+      }
+
+      // ---------- Drawer Controls ----------
+      function openDrawer() {
+        el.settingsBackdrop.classList.remove('hidden');
+        requestAnimationFrame(() => {
+          el.settingsDrawer.classList.remove('translate-x-full');
+        });
+      }
+
+      function closeDrawer() {
+        el.settingsDrawer.classList.add('translate-x-full');
+        setTimeout(() => {
+          el.settingsBackdrop.classList.add('hidden');
+        }, 280);
+      }
+
+      el.openSettingsBtn.addEventListener('click', openDrawer);
+      el.closeSettingsBtn.addEventListener('click', closeDrawer);
+      el.doneSettingsBtn.addEventListener('click', closeDrawer);
+      el.settingsBackdrop.addEventListener('click', closeDrawer);
+
+      // ---------- Camera Management ----------
+      async function startCamera() {
+        stopCamera();
+        el.cameraFallback.classList.add('hidden');
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          el.cameraFallback.classList.remove('hidden');
+          el.cameraErrorMsg.textContent = '이 브라우저는 카메라 API를 지원하지 않습니다. 사진을 불러오거나 샘플로 테스트하세요.';
+          return;
+        }
+
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: {
+              facingMode: state.facingMode,
+              width: { ideal: 1280 },
+              height: { ideal: 1600 }
+            },
+            audio: false
+          });
+          state.stream = stream;
+          el.cameraVideo.srcObject = stream;
+          el.cameraVideo.style.transform = state.facingMode === 'user' ? 'scaleX(-1)' : 'scaleX(1)';
+          el.cameraModeLabel.textContent = state.facingMode === 'user' ? '전면 카메라' : '후면 카메라';
+          await el.cameraVideo.play();
+          if (state.liveFilter) startLiveFilterLoop();
+        } catch (err) {
+          el.cameraFallback.classList.remove('hidden');
+          el.cameraErrorMsg.textContent = '카메라 권한이 없거나 연결된 카메라가 없습니다. 사진 선택 또는 샘플 테스트를 이용해 주세요.';
+        }
+      }
+
+      function stopCamera() {
+        if (state.liveRafId) {
+          cancelAnimationFrame(state.liveRafId);
+          state.liveRafId = null;
+        }
+        if (state.stream) {
+          state.stream.getTracks().forEach((t) => t.stop());
+          state.stream = null;
+        }
+      }
+
+      function startLiveFilterLoop() {
+        if (state.liveRafId) cancelAnimationFrame(state.liveRafId);
+        const ctx = el.liveThermalCanvas.getContext('2d', { willReadFrequently: true });
+        const targetW = 192;
+        const targetH = 256;
+        el.liveThermalCanvas.width = targetW;
+        el.liveThermalCanvas.height = targetH;
+
+        const renderFrame = () => {
+          if (!state.liveFilter || el.previewStage.classList.contains('hidden') === false) return;
+          if (el.cameraVideo.readyState >= 2) {
+            ctx.save();
+            if (state.facingMode === 'user') {
+              ctx.translate(targetW, 0);
+              ctx.scale(-1, 1);
+            }
+            drawCover(ctx, el.cameraVideo, targetW, targetH);
+            ctx.restore();
+            applyToneAndDither(ctx, targetW, targetH, state.brightness, state.contrast, state.dither);
+          }
+          state.liveRafId = requestAnimationFrame(renderFrame);
+        };
+        state.liveRafId = requestAnimationFrame(renderFrame);
+      }
+
+      el.liveFilterToggleBtn.addEventListener('click', () => {
+        state.liveFilter = !state.liveFilter;
+        if (state.liveFilter) {
+          el.liveThermalCanvas.classList.remove('hidden');
+          el.liveFilterLabel.textContent = '실시간 감열지 필터 ON';
+          startLiveFilterLoop();
+        } else {
+          el.liveThermalCanvas.classList.add('hidden');
+          el.liveFilterLabel.textContent = '실시간 감열지 필터 OFF';
+          if (state.liveRafId) {
+            cancelAnimationFrame(state.liveRafId);
+            state.liveRafId = null;
+          }
+        }
+      });
+
+      el.flipCameraBtn.addEventListener('click', () => {
+        state.facingMode = state.facingMode === 'user' ? 'environment' : 'user';
+        startCamera();
+      });
+
+      // ---------- Cover Crop Helper ----------
+      function drawCover(ctx, source, destW, destH) {
+        const srcW = source.videoWidth || source.width;
+        const srcH = source.videoHeight || source.height;
+        if (!srcW || !srcH) return;
+        const srcRatio = srcW / srcH;
+        const destRatio = destW / destH;
+        let sx = 0, sy = 0, sw = srcW, sh = srcH;
+        if (srcRatio > destRatio) {
+          sw = srcH * destRatio;
+          sx = (srcW - sw) / 2;
+        } else {
+          sh = srcW / destRatio;
+          sy = (srcH - sh) / 2;
+        }
+        ctx.drawImage(source, sx, sy, sw, sh, 0, 0, destW, destH);
+      }
+
+      // ---------- 3-Second Countdown & Capture ----------
+      el.shutterBtn.addEventListener('click', () => {
+        if (state.isCountingDown) return;
+        if (!state.stream || el.cameraVideo.readyState < 2) {
+          showToast('카메라가 없어 사진을 선택하거나 샘플 테스트를 눌러주세요.');
+          return;
+        }
+        state.isCountingDown = true;
+        let count = 3;
+        el.countdownOverlay.classList.remove('hidden');
+        el.countdownNumber.textContent = String(count);
+        el.countdownNumber.classList.remove('count-pop');
+        void el.countdownNumber.offsetWidth;
+        el.countdownNumber.classList.add('count-pop');
+        playBeep(720, 0.07);
+
+        state.countdownTimer = setInterval(() => {
+          count -= 1;
+          if (count > 0) {
+            el.countdownNumber.textContent = String(count);
+            el.countdownNumber.classList.remove('count-pop');
+            void el.countdownNumber.offsetWidth;
+            el.countdownNumber.classList.add('count-pop');
+            playBeep(720, 0.07);
+          } else {
+            clearInterval(state.countdownTimer);
+            el.countdownOverlay.classList.add('hidden');
+            state.isCountingDown = false;
+            playBeep(1180, 0.14);
+            triggerFlash();
+            captureFromVideo();
+          }
+        }, 1000);
+      });
+
+      function triggerFlash() {
+        el.flashOverlay.classList.remove('hidden', 'flash-active');
+        void el.flashOverlay.offsetWidth;
+        el.flashOverlay.classList.add('flash-active');
+        setTimeout(() => {
+          el.flashOverlay.classList.add('hidden');
+          el.flashOverlay.classList.remove('flash-active');
+        }, 380);
+      }
+
+      function captureFromVideo() {
+        const capCanvas = document.createElement('canvas');
+        capCanvas.width = 720;
+        capCanvas.height = 960;
+        const ctx = capCanvas.getContext('2d');
+        ctx.save();
+        if (state.facingMode === 'user') {
+          ctx.translate(capCanvas.width, 0);
+          ctx.scale(-1, 1);
+        }
+        drawCover(ctx, el.cameraVideo, capCanvas.width, capCanvas.height);
+        ctx.restore();
+        state.capturedImage = capCanvas;
+        state.receiptSeq += 1;
+        showPreviewStage();
+      }
+
+      // ---------- Photo Upload Fallback ----------
+      function triggerUpload() {
+        el.fileInput.value = '';
+        el.fileInput.click();
+      }
+      el.uploadBtn.addEventListener('click', triggerUpload);
+      el.fallbackUploadBtn.addEventListener('click', triggerUpload);
+
+      el.fileInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            const capCanvas = document.createElement('canvas');
+            const targetW = 720;
+            const ratio = img.height / img.width;
+            const clampedRatio = Math.min(Math.max(ratio, 0.65), 1.5);
+            capCanvas.width = targetW;
+            capCanvas.height = Math.round(targetW * clampedRatio);
+            const ctx = capCanvas.getContext('2d');
+            drawCover(ctx, img, capCanvas.width, capCanvas.height);
+            state.capturedImage = capCanvas;
+            state.receiptSeq += 1;
+            showPreviewStage();
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+
+      // ---------- Procedural Sample Photo Generator (for instant desktop testing) ----------
+      function generateSamplePhoto() {
+        const c = document.createElement('canvas');
+        c.width = 720;
+        c.height = 900;
+        const ctx = c.getContext('2d');
+
+        // Soft studio gradient background
+        const bgGrad = ctx.createLinearGradient(0, 0, 0, 900);
+        bgGrad.addColorStop(0, '#E8E3DA');
+        bgGrad.addColorStop(1, '#B8AFA1');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, 720, 900);
+
+        // Sunlit window shadow stripes
+        ctx.fillStyle = 'rgba(255,255,255,0.22)';
+        for (let i = -2; i < 6; i++) {
+          ctx.save();
+          ctx.translate(360, 450);
+          ctx.rotate(-0.35);
+          ctx.fillRect(-500, i * 110, 1000, 45);
+          ctx.restore();
+        }
+
+        // Shadow under portrait
+        ctx.fillStyle = 'rgba(0,0,0,0.16)';
+        ctx.beginPath();
+        ctx.ellipse(360, 720, 210, 55, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Shoulders
+        ctx.fillStyle = '#333333';
+        ctx.beginPath();
+        ctx.roundRect(220, 480, 280, 260, [140, 140, 30, 30]);
+        ctx.fill();
+
+        // Head
+        ctx.fillStyle = '#F2DDD0';
+        ctx.beginPath();
+        ctx.arc(360, 340, 125, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Hair
+        ctx.fillStyle = '#1C1C1C';
+        ctx.beginPath();
+        ctx.arc(360, 315, 132, Math.PI * 0.95, Math.PI * 2.05);
+        ctx.fill();
+
+        // Sunglasses
+        ctx.fillStyle = '#111111';
+        ctx.beginPath();
+        ctx.roundRect(265, 315, 82, 46, 12);
+        ctx.roundRect(373, 315, 82, 46, 12);
+        ctx.fill();
+        ctx.fillRect(345, 332, 30, 8);
+        // Lens glare
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(280, 326);
+        ctx.lineTo(300, 348);
+        ctx.moveTo(388, 326);
+        ctx.lineTo(408, 348);
+        ctx.stroke();
+
+        // Smile
+        ctx.strokeStyle = '#222222';
+        ctx.lineWidth = 6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(360, 382, 34, 0.15 * Math.PI, 0.85 * Math.PI);
+        ctx.stroke();
+
+        // Peace sign hand
+        ctx.fillStyle = '#F2DDD0';
+        ctx.beginPath();
+        ctx.roundRect(475, 420, 68, 95, 24);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.roundRect(482, 355, 22, 80, 11);
+        ctx.roundRect(514, 350, 22, 85, 11);
+        ctx.fill();
+
+        // Label
+        ctx.fillStyle = 'rgba(20,20,20,0.65)';
+        ctx.font = 'bold 28px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('SAMPLE BOOTH SHOT', 360, 835);
+
+        state.capturedImage = c;
+        state.receiptSeq += 1;
+        showPreviewStage();
+        showToast('샘플 사진이 적용되었습니다');
+      }
+
+      el.samplePhotoBtn.addEventListener('click', generateSamplePhoto);
+      el.sampleQuickBtn.addEventListener('click', generateSamplePhoto);
+
+      // ---------- Stage Switching ----------
+      function showPreviewStage() {
+        el.cameraStage.classList.add('hidden');
+        el.previewStage.classList.remove('hidden');
+        renderReceipt();
+      }
+
+      function showCameraStage() {
+        el.previewStage.classList.add('hidden');
+        el.cameraStage.classList.remove('hidden');
+        if (state.liveFilter && state.stream) {
+          startLiveFilterLoop();
+        }
+      }
+
+      el.retakeBtn.addEventListener('click', showCameraStage);
+
+      // ---------- Floyd-Steinberg Dithering & Brightness/Contrast ----------
+      function applyToneAndDither(ctx, width, height, brightness, contrast, useDither) {
+        const imgData = ctx.getImageData(0, 0, width, height);
+        const data = imgData.data;
+        const len = width * height;
+        const gray = new Float32Array(len);
+
+        const cFactor = (259 * (contrast + 255)) / (255 * (259 - contrast));
+
+        for (let i = 0; i < len; i++) {
+          const idx = i * 4;
+          let lum = 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
+          lum = cFactor * (lum - 128) + 128 + brightness;
+          if (lum < 0) lum = 0;
+          if (lum > 255) lum = 255;
+          gray[i] = lum;
+        }
+
+        if (useDither) {
+          for (let y = 0; y < height; y++) {
+            for (let x = 0; x < width; x++) {
+              const i = y * width + x;
+              const oldVal = gray[i];
+              const newVal = oldVal < 128 ? 0 : 255;
+              gray[i] = newVal;
+              const err = oldVal - newVal;
+
+              if (x + 1 < width) gray[i + 1] += err * (7 / 16);
+              if (y + 1 < height) {
+                if (x > 0) gray[i + width - 1] += err * (3 / 16);
+                gray[i + width] += err * (5 / 16);
+                if (x + 1 < width) gray[i + width + 1] += err * (1 / 16);
+              }
+            }
+          }
+        }
+
+        for (let i = 0; i < len; i++) {
+          const v = Math.max(0, Math.min(255, Math.round(gray[i])));
+          const idx = i * 4;
+          data[idx] = v;
+          data[idx + 1] = v;
+          data[idx + 2] = v;
+          data[idx + 3] = 255;
+        }
+        ctx.putImageData(imgData, 0, 0);
+      }
+
+      // ---------- Receipt Canvas Renderer ----------
+      function wrapTextLines(ctx, text, maxWidth) {
+        const rawLines = String(text || '').split(/\r?\n/);
+        const lines = [];
+        for (const raw of rawLines) {
+          let current = '';
+          for (const ch of raw) {
+            const test = current + ch;
+            if (ctx.measureText(test).width > maxWidth && current.length > 0) {
+              lines.push(current);
+              current = ch;
+            } else {
+              current = test;
+            }
+          }
+          if (current) lines.push(current);
+        }
+        return lines;
+      }
+
+      function formatTimestamp(d) {
+        const pad = (n) => String(n).padStart(2, '0');
+        return `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+      }
+
+      function renderReceipt() {
+        if (!state.capturedImage) return;
+
+        const W = state.paperWidth; // 384 or 576
+        const scale = W / 384;
+        const padX = Math.round(16 * scale);
+        const photoW = W - padX * 2;
+        const aspect = state.capturedImage.height / state.capturedImage.width;
+        const photoH = Math.round(photoW * aspect);
+
+        // Prepare offscreen calculation for footer wrapping
+        const tempCtx = el.receiptCanvas.getContext('2d');
+        const fontBase = Math.round(13 * scale);
+        tempCtx.font = `600 ${fontBase}px "Noto Sans KR", sans-serif`;
+        const footerLines = wrapTextLines(tempCtx, state.footerMessage.trim() || 'THANK YOU!', W - padX * 2);
+
+        const headerH = Math.round((state.showTimestamp ? 96 : 74) * scale);
+        const footerH = Math.round((56 + footerLines.length * 20 + 48) * scale);
+        const totalH = headerH + photoH + footerH;
+
+        el.receiptCanvas.width = W;
+        el.receiptCanvas.height = totalH;
+        const ctx = el.receiptCanvas.getContext('2d', { willReadFrequently: true });
+
+        // Pure white thermal paper background
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, W, totalH);
+        ctx.fillStyle = '#000000';
+        ctx.strokeStyle = '#000000';
+
+        // Header
+        let y = Math.round(28 * scale);
+        ctx.textAlign = 'center';
+        ctx.font = `900 ${Math.round(22 * scale)}px "Noto Sans KR", sans-serif`;
+        ctx.fillText(state.storeName.trim() || '감성 포토부스', W / 2, y);
+
+        y += Math.round(18 * scale);
+        ctx.font = `500 ${Math.round(11 * scale)}px monospace`;
+        ctx.fillText('========================================'.slice(0, W === 576 ? 42 : 28), W / 2, y);
+
+        if (state.showTimestamp) {
+          y += Math.round(16 * scale);
+          ctx.font = `500 ${Math.round(12 * scale)}px monospace`;
+          const seqStr = String(state.receiptSeq).padStart(4, '0');
+          ctx.fillText(`${formatTimestamp(new Date())}  #${seqStr}`, W / 2, y);
+        }
+
+        y += Math.round(14 * scale);
+        ctx.lineWidth = Math.max(1, Math.round(1.5 * scale));
+        ctx.beginPath();
+        ctx.setLineDash([Math.round(4 * scale), Math.round(4 * scale)]);
+        ctx.moveTo(padX, y);
+        ctx.lineTo(W - padX, y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Photo + Dithering
+        const photoY = headerH;
+        const photoCanvas = document.createElement('canvas');
+        photoCanvas.width = photoW;
+        photoCanvas.height = photoH;
+        const pCtx = photoCanvas.getContext('2d', { willReadFrequently: true });
+        pCtx.drawImage(state.capturedImage, 0, 0, photoW, photoH);
+        applyToneAndDither(pCtx, photoW, photoH, state.brightness, state.contrast, state.dither);
+        ctx.drawImage(photoCanvas, padX, photoY);
+
+        // Crisp 1px border around photo
+        ctx.lineWidth = Math.max(1, Math.round(1 * scale));
+        ctx.strokeRect(padX, photoY, photoW, photoH);
+
+        // Footer
+        let fy = photoY + photoH + Math.round(20 * scale);
+        ctx.beginPath();
+        ctx.setLineDash([Math.round(4 * scale), Math.round(4 * scale)]);
+        ctx.moveTo(padX, fy);
+        ctx.lineTo(W - padX, fy);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        fy += Math.round(24 * scale);
+        ctx.font = `600 ${fontBase}px "Noto Sans KR", sans-serif`;
+        ctx.textAlign = 'center';
+        for (const line of footerLines) {
+          ctx.fillText(line, W / 2, fy);
+          fy += Math.round(20 * scale);
+        }
+
+        // Decorative mini receipt barcode
+        fy += Math.round(6 * scale);
+        const barW = Math.round(160 * scale);
+        const barX = (W - barW) / 2;
+        const barH = Math.round(22 * scale);
+        let bx = barX;
+        const pattern = [2, 1, 3, 1, 1, 2, 4, 1, 2, 1, 3, 2, 1, 1, 3, 1, 2, 2, 1, 3, 1, 2, 1, 2, 3, 1];
+        let isBlack = true;
+        for (let i = 0; bx < barX + barW; i++) {
+          const w = Math.max(1, Math.round(pattern[i % pattern.length] * scale));
+          if (isBlack) {
+            ctx.fillRect(bx, fy, Math.min(w, barX + barW - bx), barH);
+          }
+          bx += w;
+          isBlack = !isBlack;
+        }
+      }
+
+      // ---------- Settings & Tone Event Bindings ----------
+      function updateBrightness(val) {
+        state.brightness = Number(val);
+        syncUI();
+        saveSettings();
+        renderReceipt();
+      }
+
+      function updateContrast(val) {
+        state.contrast = Number(val);
+        syncUI();
+        saveSettings();
+        renderReceipt();
+      }
+
+      el.quickBrightness.addEventListener('input', (e) => updateBrightness(e.target.value));
+      el.drawerBrightness.addEventListener('input', (e) => updateBrightness(e.target.value));
+      el.quickContrast.addEventListener('input', (e) => updateContrast(e.target.value));
+      el.drawerContrast.addEventListener('input', (e) => updateContrast(e.target.value));
+
+      el.resetToneQuickBtn.addEventListener('click', () => {
+        state.brightness = 0;
+        state.contrast = 15;
+        syncUI();
+        saveSettings();
+        renderReceipt();
+      });
+
+      el.ditherToggle.addEventListener('change', (e) => {
+        state.dither = e.target.checked;
+        syncUI();
+        saveSettings();
+        renderReceipt();
+      });
+
+      el.paperWidthBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.paperWidth = Number(btn.dataset.width);
+          syncUI();
+          saveSettings();
+          renderReceipt();
+        });
+      });
+
+      el.storeNameInput.addEventListener('input', (e) => {
+        state.storeName = e.target.value;
+        syncUI();
+        saveSettings();
+        renderReceipt();
+      });
+
+      el.timestampToggle.addEventListener('change', (e) => {
+        state.showTimestamp = e.target.checked;
+        syncUI();
+        saveSettings();
+        renderReceipt();
+      });
+
+      el.footerMsgInput.addEventListener('input', (e) => {
+        state.footerMessage = e.target.value;
+        syncUI();
+        saveSettings();
+        renderReceipt();
+      });
+
+      el.autoCutToggle.addEventListener('change', (e) => {
+        state.autoCut = e.target.checked;
+        saveSettings();
+      });
+
+      // ---------- Web Bluetooth ESC/POS Printer ----------
+      const BLE_PRINTER_SERVICES = [
+        '000018f0-0000-1000-8000-00805f9b34fb',
+        'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
+        '49535343-fe7d-4ae5-8fa9-9fafd205e455',
+        '0000ff00-0000-1000-8000-00805f9b34fb',
+        '0000ae30-0000-1000-8000-00805f9b34fb',
+        '0000ffe0-0000-1000-8000-00805f9b34fb',
+        '6e400001-b5a3-f393-e0a9-e50e24dcca9e'
+      ];
+
+      function updateBluetoothUI() {
+        const supported = typeof navigator !== 'undefined' && 'bluetooth' in navigator;
+        if (!supported) {
+          el.btDot.className = 'w-2 h-2 rounded-full bg-amber-500';
+          el.btBadgeText.textContent = 'BLE 미지원';
+          el.drawerBtStatus.textContent = 'Web Bluetooth 미지원 환경';
+          el.drawerBtSub.textContent = 'Android Chrome(HTTPS)에서 지원됩니다';
+          el.drawerBtConnectBtn.textContent = '안내 보기';
+          return;
+        }
+
+        if (state.bt.isConnected && state.bt.device) {
+          const name = state.bt.device.name || 'ESC/POS 프린터';
+          el.btDot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+          el.btBadgeText.textContent = name;
+          el.drawerBtStatus.textContent = `연결됨: ${name}`;
+          el.drawerBtSub.textContent = 'ESC/POS 래스터 출력 준비 완료';
+          el.drawerBtConnectBtn.textContent = '연결 해제';
+          el.btPrintBtnText.textContent = state.bt.isPrinting ? '출력 중...' : `${name}로 출력하기`;
+        } else {
+          el.btDot.className = 'w-2 h-2 rounded-full bg-neutral-400';
+          el.btBadgeText.textContent = '프린터 미연결';
+          el.drawerBtStatus.textContent = '연결된 프린터 없음';
+          el.drawerBtSub.textContent = 'Android Chrome · BLE GATT / SPP 지원';
+          el.drawerBtConnectBtn.textContent = '프린터 연결';
+          el.btPrintBtnText.textContent = '블루투스 영수증 출력';
+        }
+      }
+
+      async function connectBluetoothPrinter() {
+        if (!('bluetooth' in navigator)) {
+          showToast('이 브라우저는 Web Bluetooth를 지원하지 않습니다. 이미지 저장/브라우저 인쇄를 이용해 주세요.', 3200);
+          openDrawer();
+          return;
+        }
+
+        if (state.bt.isConnected && state.bt.device && state.bt.device.gatt.connected) {
+          state.bt.device.gatt.disconnect();
+          state.bt.isConnected = false;
+          state.bt.characteristic = null;
+          updateBluetoothUI();
+          showToast('프린터 연결을 해제했습니다.');
+          return;
+        }
+
+        try {
+          showToast('블루투스 프린터를 검색합니다...');
+          const device = await navigator.bluetooth.requestDevice({
+            acceptAllDevices: true,
+            optionalServices: BLE_PRINTER_SERVICES
+          });
+
+          device.addEventListener('gattserverdisconnected', () => {
+            state.bt.isConnected = false;
+            state.bt.characteristic = null;
+            updateBluetoothUI();
+            showToast('프린터 연결이 끊어졌습니다.');
+          });
+
+          const server = await device.gatt.connect();
+          const services = await server.getPrimaryServices();
+
+          let writableChar = null;
+          for (const service of services) {
+            const chars = await service.getCharacteristics();
+            for (const ch of chars) {
+              if (ch.properties.writeWithoutResponse || ch.properties.write) {
+                writableChar = ch;
+                break;
+              }
+            }
+            if (writableChar) break;
+          }
+
+          if (!writableChar) {
+            throw new Error('쓰기 가능한 프린터 특성(Characteristic)을 찾지 못했습니다.');
+          }
+
+          state.bt.device = device;
+          state.bt.server = server;
+          state.bt.characteristic = writableChar;
+          state.bt.isConnected = true;
+          updateBluetoothUI();
+          showToast(`${device.name || '프린터'} 연결 완료!`);
+        } catch (err) {
+          if (err && err.name === 'NotFoundError') {
+            showToast('프린터 선택이 취소되었습니다.');
+          } else {
+            showToast(`연결 실패: ${err.message || '프린터 상태를 확인하세요'}`, 3200);
+          }
+        }
+      }
+
+      el.btQuickBtn.addEventListener('click', connectBluetoothPrinter);
+      el.drawerBtConnectBtn.addEventListener('click', connectBluetoothPrinter);
+
+      // Build ESC/POS GS v 0 raster command bytes from receiptCanvas
+      function buildEscPosRaster(canvas, autoCut) {
+        const w = canvas.width;
+        const h = canvas.height;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        const imgData = ctx.getImageData(0, 0, w, h).data;
+
+        const widthBytes = Math.ceil(w / 8);
+        const rasterSize = widthBytes * h;
+        const headerBytes = [
+          0x1B, 0x40, // ESC @ (Initialize)
+          0x1D, 0x76, 0x30, 0x00, // GS v 0 m=0
+          widthBytes & 0xFF, (widthBytes >> 8) & 0xFF, // xL, xH
+          h & 0xFF, (h >> 8) & 0xFF // yL, yH
+        ];
+
+        const feedAndCut = [0x1B, 0x64, 0x04]; // ESC d 4 (Feed 4 lines)
+        if (autoCut) {
+          feedAndCut.push(0x1D, 0x56, 0x42, 0x00); // GS V 66 0 (Partial cut)
+        }
+
+        const totalLen = headerBytes.length + rasterSize + feedAndCut.length;
+        const buffer = new Uint8Array(totalLen);
+        buffer.set(headerBytes, 0);
+
+        let offset = headerBytes.length;
+        for (let y = 0; y < h; y++) {
+          for (let xByte = 0; xByte < widthBytes; xByte++) {
+            let byteVal = 0;
+            for (let bit = 0; bit < 8; bit++) {
+              const x = xByte * 8 + bit;
+              if (x < w) {
+                const idx = (y * w + x) * 4;
+                const lum = imgData[idx];
+                if (lum < 128) {
+                  byteVal |= (0x80 >> bit);
+                }
+              }
+            }
+            buffer[offset++] = byteVal;
+          }
+        }
+
+        buffer.set(feedAndCut, offset);
+        return buffer;
+      }
+
+      async function printToBluetooth() {
+        if (!('bluetooth' in navigator)) {
+          showToast('Web Bluetooth 미지원 환경입니다. 이미지 저장 또는 브라우저 인쇄를 이용해 주세요.', 3200);
+          return;
+        }
+
+        if (!state.bt.isConnected || !state.bt.characteristic) {
+          await connectBluetoothPrinter();
+          if (!state.bt.isConnected || !state.bt.characteristic) return;
+        }
+
+        if (state.bt.isPrinting) return;
+        state.bt.isPrinting = true;
+        updateBluetoothUI();
+        el.printProgressWrap.classList.remove('hidden');
+
+        try {
+          const payload = buildEscPosRaster(el.receiptCanvas, state.autoCut);
+          const chunkSize = 128;
+          const total = payload.length;
+          const ch = state.bt.characteristic;
+
+          for (let i = 0; i < total; i += chunkSize) {
+            const chunk = payload.slice(i, i + chunkSize);
+            if (ch.properties.writeWithoutResponse && typeof ch.writeValueWithoutResponse === 'function') {
+              await ch.writeValueWithoutResponse(chunk);
+            } else {
+              await ch.writeValue(chunk);
+            }
+            const pct = Math.min(100, Math.round(((i + chunk.length) / total) * 100));
+            el.printProgressPct.textContent = `${pct}%`;
+            el.printProgressBar.style.width = `${pct}%`;
+            await new Promise((r) => setTimeout(r, 15));
+          }
+
+          showToast('영수증 출력이 완료되었습니다!');
+        } catch (err) {
+          showToast(`출력 오류: ${err.message || '다시 시도해 주세요'}`, 3200);
+        } finally {
+          state.bt.isPrinting = false;
+          updateBluetoothUI();
+          setTimeout(() => {
+            el.printProgressWrap.classList.add('hidden');
+            el.printProgressBar.style.width = '0%';
+          }, 1200);
+        }
+      }
+
+      el.btPrintBtn.addEventListener('click', printToBluetooth);
+
+      // ---------- Fallbacks: PNG Download & Browser Print ----------
+      el.savePngBtn.addEventListener('click', () => {
+        const now = new Date();
+        const pad = (n) => String(n).padStart(2, '0');
+        const fname = `receipt_${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}.png`;
+        const link = document.createElement('a');
+        link.download = fname;
+        link.href = el.receiptCanvas.toDataURL('image/png');
+        link.click();
+        showToast('PNG 이미지가 저장되었습니다.');
+      });
+
+      el.browserPrintBtn.addEventListener('click', () => {
+        window.print();
+      });
+
+      // ---------- Init ----------
+      window.addEventListener('load', () => {
+        if (window.lucide) {
+          lucide.createIcons();
+        }
+        syncUI();
+        startCamera();
+      });
+    })();
+  </script>
+</body>
+</html>
