@@ -137,7 +137,7 @@
         </div>
         <div class="min-w-0">
           <h1 class="text-sm sm:text-base font-bold tracking-tight truncate leading-tight">감열지 포토부스</h1>
-          <p class="text-[11px] text-neutral-600 truncate" id="headerPaperBadge">58mm (384px) · Floyd-Steinberg</p>
+          <p class="text-[11px] text-neutral-600 truncate" id="headerPaperBadge">80mm (576px) · CPP-3100</p>
         </div>
       </div>
 
@@ -325,17 +325,22 @@
 
     <div class="flex-1 overflow-y-auto p-5 space-y-6">
 
-      <!-- 1. Bluetooth ESC/POS Printer -->
+      <!-- 1. Printer Connection (Bluetooth / Wired USB) -->
       <section class="space-y-3">
-        <h3 class="text-xs font-bold uppercase tracking-wider text-neutral-500">1. 블루투스 ESC/POS 프린터</h3>
+        <h3 class="text-xs font-bold uppercase tracking-wider text-neutral-500">1. 프린터 연결 (블루투스 · 유선 USB)</h3>
         <div class="bg-white rounded-2xl border border-black/10 p-4 space-y-3">
-          <div class="flex items-center justify-between gap-2">
-            <div>
-              <p class="text-sm font-bold" id="drawerBtStatus">연결된 프린터 없음</p>
-              <p class="text-[11px] text-neutral-500" id="drawerBtSub">Android Chrome · BLE GATT / SPP 지원</p>
-            </div>
-            <button id="drawerBtConnectBtn" type="button" class="px-3.5 py-2 rounded-xl bg-[#141414] text-white text-xs font-bold hover:bg-neutral-800 transition-colors shrink-0">
-              프린터 연결
+          <div>
+            <p class="text-sm font-bold" id="drawerBtStatus">연결된 프린터 없음</p>
+            <p class="text-[11px] text-neutral-500" id="drawerBtSub">블루투스(SPP/BLE) 또는 유선(USB OTG) 선택</p>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="drawerBtConnectBtn" type="button" class="px-3 py-2.5 rounded-xl bg-[#141414] text-white text-xs font-bold hover:bg-neutral-800 transition-colors flex items-center justify-center gap-1.5">
+              <i data-lucide="bluetooth" class="w-3.5 h-3.5"></i>
+              <span id="drawerBtBtnLabel">블루투스 연결</span>
+            </button>
+            <button id="drawerUsbConnectBtn" type="button" class="px-3 py-2.5 rounded-xl bg-white border border-black/20 text-[#141414] text-xs font-bold hover:bg-neutral-100 transition-colors flex items-center justify-center gap-1.5">
+              <i data-lucide="usb" class="w-3.5 h-3.5"></i>
+              <span id="drawerUsbBtnLabel">유선(USB) 연결</span>
             </button>
           </div>
 
@@ -351,12 +356,17 @@
           </div>
 
           <label class="flex items-center justify-between pt-2 border-t border-black/5 cursor-pointer">
+            <span class="text-xs font-medium text-neutral-700">촬영 직후 자동 출력 (CPP-3100)</span>
+            <input id="autoPrintToggle" type="checkbox" checked class="w-4 h-4 accent-[#141414] rounded" />
+          </label>
+
+          <label class="flex items-center justify-between pt-2 border-t border-black/5 cursor-pointer">
             <span class="text-xs font-medium text-neutral-700">출력 후 자동 용지 컷팅 (GS V)</span>
             <input id="autoCutToggle" type="checkbox" checked class="w-4 h-4 accent-[#141414] rounded" />
           </label>
 
           <div id="btSupportNote" class="text-[11px] leading-relaxed text-amber-800 bg-amber-50 border border-amber-200/80 rounded-xl p-2.5">
-            <strong>안내:</strong> Web Bluetooth는 Android Chrome(HTTPS)에서 동작합니다. 미지원 브라우저나 프린터 미연결 시에도 <strong>이미지 저장(PNG)</strong> 및 <strong>브라우저 인쇄</strong>로 즉시 테스트할 수 있습니다.
+            <strong>안내:</strong> Android Chrome(HTTPS)에서는 <strong>Web Bluetooth</strong> 및 <strong>WebUSB(OTG 케이블)</strong>를 지원하며, Android 앱(APK)에서는 <strong>Classic BT SPP</strong>와 <strong>유선 USB</strong>를 모두 지원합니다.
           </div>
         </div>
       </section>
@@ -436,15 +446,53 @@
     </div>
   </aside>
 
+  <!-- Android Classic BT (SPP) Paired Device Picker Modal -->
+  <div id="sppModalBackdrop" class="no-print hidden fixed inset-0 bg-black/50 backdrop-blur-[2px] z-[55] flex items-center justify-center p-4">
+    <div class="bg-[#FAF9F6] w-full max-w-sm rounded-3xl shadow-2xl border border-black/10 overflow-hidden">
+      <div class="px-5 py-4 bg-white border-b border-black/10 flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-bold">페어링된 블루투스 프린터 선택</h3>
+          <p class="text-[11px] text-neutral-500">Classic Bluetooth SPP (CPP-3100)</p>
+        </div>
+        <button id="closeSppModalBtn" type="button" class="w-8 h-8 rounded-full hover:bg-neutral-100 flex items-center justify-center">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div id="sppDeviceList" class="p-4 space-y-2 max-h-72 overflow-y-auto"></div>
+      <div class="px-4 py-3 bg-white border-t border-black/10 text-[11px] text-neutral-500">
+        목록에 프린터가 없다면 Android 설정 &gt; 블루투스에서 먼저 CPP-3100을 페어링해 주세요.
+      </div>
+    </div>
+  </div>
+
+  <!-- Android USB Printer Picker Modal -->
+  <div id="usbModalBackdrop" class="no-print hidden fixed inset-0 bg-black/50 backdrop-blur-[2px] z-[55] flex items-center justify-center p-4">
+    <div class="bg-[#FAF9F6] w-full max-w-sm rounded-3xl shadow-2xl border border-black/10 overflow-hidden">
+      <div class="px-5 py-4 bg-white border-b border-black/10 flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-bold">유선 USB 프린터 선택</h3>
+          <p class="text-[11px] text-neutral-500">USB OTG · ESC/POS 프린터 (CPP-3100)</p>
+        </div>
+        <button id="closeUsbModalBtn" type="button" class="w-8 h-8 rounded-full hover:bg-neutral-100 flex items-center justify-center">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div id="usbDeviceList" class="p-4 space-y-2 max-h-72 overflow-y-auto"></div>
+      <div class="px-4 py-3 bg-white border-t border-black/10 text-[11px] text-neutral-500">
+        USB-C to USB-B OTG 케이블로 프린터를 연결하고 전원이 켜져 있는지 확인하세요.
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification -->
   <div id="toast" class="no-print pointer-events-none fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-full bg-[#141414] text-white text-xs font-semibold shadow-xl opacity-0 transition-opacity duration-200 whitespace-nowrap max-w-[90vw] truncate"></div>
 
   <script>
     (() => {
       // ---------- App State ----------
-      const STORAGE_KEY = 'thermal_booth_settings_v1';
+      const STORAGE_KEY = 'thermal_booth_settings_v2';
       const state = {
-        paperWidth: 384, // 384 (58mm) or 576 (80mm)
+        paperWidth: 576, // 576 (80mm default for CPP-3100) or 384 (58mm)
         brightness: 0,
         contrast: 15,
         dither: true,
@@ -452,6 +500,7 @@
         showTimestamp: true,
         footerMessage: '@my_store_official · 오늘의 순간을 간직하세요',
         autoCut: true,
+        autoPrint: true,
         facingMode: 'user',
         liveFilter: false,
         receiptSeq: 1,
@@ -465,6 +514,17 @@
           server: null,
           characteristic: null,
           isConnected: false,
+          sppConnected: false,
+          sppName: '',
+          isPrinting: false
+        },
+        usb: {
+          device: null,
+          interfaceNumber: null,
+          endpointNumber: null,
+          isConnected: false,
+          androidConnected: false,
+          name: '',
           isPrinting: false
         }
       };
@@ -481,6 +541,7 @@
           if (typeof saved.showTimestamp === 'boolean') state.showTimestamp = saved.showTimestamp;
           if (typeof saved.footerMessage === 'string') state.footerMessage = saved.footerMessage;
           if (typeof saved.autoCut === 'boolean') state.autoCut = saved.autoCut;
+          if (typeof saved.autoPrint === 'boolean') state.autoPrint = saved.autoPrint;
         }
       } catch (_) {}
 
@@ -494,7 +555,8 @@
             storeName: state.storeName,
             showTimestamp: state.showTimestamp,
             footerMessage: state.footerMessage,
-            autoCut: state.autoCut
+            autoCut: state.autoCut,
+            autoPrint: state.autoPrint
           }));
         } catch (_) {}
       }
@@ -553,6 +615,16 @@
         printProgressPct: document.getElementById('printProgressPct'),
         printProgressBar: document.getElementById('printProgressBar'),
         autoCutToggle: document.getElementById('autoCutToggle'),
+        autoPrintToggle: document.getElementById('autoPrintToggle'),
+        sppModalBackdrop: document.getElementById('sppModalBackdrop'),
+        sppDeviceList: document.getElementById('sppDeviceList'),
+        closeSppModalBtn: document.getElementById('closeSppModalBtn'),
+        drawerBtBtnLabel: document.getElementById('drawerBtBtnLabel'),
+        drawerUsbConnectBtn: document.getElementById('drawerUsbConnectBtn'),
+        drawerUsbBtnLabel: document.getElementById('drawerUsbBtnLabel'),
+        usbModalBackdrop: document.getElementById('usbModalBackdrop'),
+        usbDeviceList: document.getElementById('usbDeviceList'),
+        closeUsbModalBtn: document.getElementById('closeUsbModalBtn'),
         btSupportNote: document.getElementById('btSupportNote'),
 
         paperWidthBtns: document.querySelectorAll('.paper-width-btn'),
@@ -622,6 +694,7 @@
         el.timestampToggle.checked = state.showTimestamp;
         el.footerMsgInput.value = state.footerMessage;
         el.autoCutToggle.checked = state.autoCut;
+        el.autoPrintToggle.checked = state.autoPrint;
 
         el.paperWidthBtns.forEach((btn) => {
           const w = Number(btn.dataset.width);
@@ -823,7 +896,7 @@
         ctx.restore();
         state.capturedImage = capCanvas;
         state.receiptSeq += 1;
-        showPreviewStage();
+        showPreviewStage(true);
       }
 
       // ---------- Photo Upload Fallback ----------
@@ -851,7 +924,7 @@
             drawCover(ctx, img, capCanvas.width, capCanvas.height);
             state.capturedImage = capCanvas;
             state.receiptSeq += 1;
-            showPreviewStage();
+            showPreviewStage(true);
           };
           img.src = ev.target.result;
         };
@@ -949,7 +1022,7 @@
 
         state.capturedImage = c;
         state.receiptSeq += 1;
-        showPreviewStage();
+        showPreviewStage(true);
         showToast('샘플 사진이 적용되었습니다');
       }
 
@@ -957,10 +1030,17 @@
       el.sampleQuickBtn.addEventListener('click', generateSamplePhoto);
 
       // ---------- Stage Switching ----------
-      function showPreviewStage() {
+      function showPreviewStage(triggerAutoPrint = false) {
         el.cameraStage.classList.add('hidden');
         el.previewStage.classList.remove('hidden');
         renderReceipt();
+        if (triggerAutoPrint && state.autoPrint) {
+          if (isAnyPrinterConnected()) {
+            setTimeout(() => printReceiptAuto(), 220);
+          } else {
+            showToast('촬영 완료! 프린터 연결 시 자동 출력됩니다.');
+          }
+        }
       }
 
       function showCameraStage() {
@@ -1221,6 +1301,11 @@
         saveSettings();
       });
 
+      el.autoPrintToggle.addEventListener('change', (e) => {
+        state.autoPrint = e.target.checked;
+        saveSettings();
+      });
+
       // ---------- Web Bluetooth ESC/POS Printer ----------
       const BLE_PRINTER_SERVICES = [
         '000018f0-0000-1000-8000-00805f9b34fb',
@@ -1232,36 +1317,173 @@
         '6e400001-b5a3-f393-e0a9-e50e24dcca9e'
       ];
 
+      function hasAndroidBridge() {
+        return typeof window.AndroidBridge !== 'undefined' &&
+          typeof window.AndroidBridge.isAvailable === 'function' &&
+          window.AndroidBridge.isAvailable();
+      }
+
+      function isAnyPrinterConnected() {
+        return state.bt.isConnected ||
+          (hasAndroidBridge() && state.bt.sppConnected) ||
+          state.usb.isConnected ||
+          (hasAndroidBridge() && state.usb.androidConnected);
+      }
+
+      function uint8ToBase64(bytes) {
+        let binary = '';
+        const chunk = 0x8000;
+        for (let i = 0; i < bytes.length; i += chunk) {
+          binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+        }
+        return btoa(binary);
+      }
+
+      window.onAndroidBtStatus = function(payload) {
+        try {
+          const info = typeof payload === 'string' ? JSON.parse(payload) : payload;
+          if (info.type === 'connected') {
+            state.bt.sppConnected = true;
+            state.bt.sppName = info.name || 'CPP-3100';
+            updateBluetoothUI();
+            showToast(`${state.bt.sppName} 연결 완료!`);
+          } else if (info.type === 'disconnected') {
+            state.bt.sppConnected = false;
+            state.bt.sppName = '';
+            state.bt.isPrinting = false;
+            updateBluetoothUI();
+            showToast('블루투스 프린터 연결이 해제되었습니다.');
+          } else if (info.type === 'usb_connected') {
+            state.usb.androidConnected = true;
+            state.usb.name = info.name || 'USB 프린터';
+            updateBluetoothUI();
+            showToast(`${state.usb.name} (USB) 연결 완료!`);
+          } else if (info.type === 'usb_disconnected') {
+            state.usb.androidConnected = false;
+            state.usb.name = '';
+            state.usb.isPrinting = false;
+            updateBluetoothUI();
+            showToast('USB 프린터 연결이 해제되었습니다.');
+          } else if (info.type === 'progress') {
+            el.printProgressWrap.classList.remove('hidden');
+            el.printProgressPct.textContent = `${info.pct}%`;
+            el.printProgressBar.style.width = `${info.pct}%`;
+          } else if (info.type === 'print_done') {
+            state.bt.isPrinting = false;
+            state.usb.isPrinting = false;
+            updateBluetoothUI();
+            showToast('영수증 출력이 완료되었습니다!');
+            setTimeout(() => {
+              el.printProgressWrap.classList.add('hidden');
+              el.printProgressBar.style.width = '0%';
+            }, 1000);
+          } else if (info.type === 'error') {
+            state.bt.isPrinting = false;
+            state.usb.isPrinting = false;
+            updateBluetoothUI();
+            showToast(`오류: ${info.message || '프린터 상태를 확인하세요'}`, 3200);
+          }
+        } catch (_) {}
+      };
+
+      function openSppDevicePicker() {
+        let devices = [];
+        try {
+          devices = JSON.parse(window.AndroidBridge.getPairedDevices() || '[]');
+        } catch (_) {}
+        el.sppDeviceList.innerHTML = '';
+        if (!devices.length) {
+          el.sppDeviceList.innerHTML = '<p class="text-xs text-neutral-500 text-center py-6">페어링된 블루투스 기기가 없습니다.</p>';
+        } else {
+          devices.forEach((d) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            const isCpp = /cpp|3100|printer|pos/i.test(d.name || '');
+            btn.className = 'w-full px-3.5 py-3 rounded-2xl border text-left transition-colors flex items-center justify-between ' +
+              (isCpp ? 'bg-white border-[#141414] shadow-sm' : 'bg-white border-black/10 hover:border-black/30');
+            btn.innerHTML = `<div><div class="text-xs font-bold">${(d.name || '이름 없음').replace(/</g, '&lt;')}</div><div class="text-[11px] text-neutral-500 font-mono">${(d.address || '').replace(/</g, '&lt;')}</div></div><span class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#141414] text-white">연결</span>`;
+            btn.addEventListener('click', () => {
+              el.sppModalBackdrop.classList.add('hidden');
+              showToast(`${d.name || '프린터'} 연결 중...`);
+              window.AndroidBridge.connect(d.address);
+            });
+            el.sppDeviceList.appendChild(btn);
+          });
+        }
+        el.sppModalBackdrop.classList.remove('hidden');
+      }
+
+      el.closeSppModalBtn.addEventListener('click', () => {
+        el.sppModalBackdrop.classList.add('hidden');
+      });
+      el.sppModalBackdrop.addEventListener('click', (e) => {
+        if (e.target === el.sppModalBackdrop) el.sppModalBackdrop.classList.add('hidden');
+      });
+
       function updateBluetoothUI() {
-        const supported = typeof navigator !== 'undefined' && 'bluetooth' in navigator;
-        if (!supported) {
-          el.btDot.className = 'w-2 h-2 rounded-full bg-amber-500';
-          el.btBadgeText.textContent = 'BLE 미지원';
-          el.drawerBtStatus.textContent = 'Web Bluetooth 미지원 환경';
-          el.drawerBtSub.textContent = 'Android Chrome(HTTPS)에서 지원됩니다';
-          el.drawerBtConnectBtn.textContent = '안내 보기';
+        const isPrinting = state.bt.isPrinting || state.usb.isPrinting;
+
+        // Priority 1: Wired USB connected (Android UsbManager or WebUSB)
+        if ((hasAndroidBridge() && state.usb.androidConnected) || state.usb.isConnected) {
+          const name = state.usb.name || 'USB 프린터';
+          el.btDot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+          el.btBadgeText.textContent = `USB · ${name}`;
+          el.drawerBtStatus.textContent = `유선 USB 연결됨: ${name}`;
+          el.drawerBtSub.textContent = '유선 ESC/POS 래스터 출력 준비 완료';
+          el.drawerUsbBtnLabel.textContent = 'USB 해제';
+          el.drawerBtBtnLabel.textContent = state.bt.sppConnected || state.bt.isConnected ? '블루투스 해제' : '블루투스 연결';
+          el.btPrintBtnText.textContent = isPrinting ? '출력 중...' : `${name} (USB)로 출력하기`;
           return;
         }
 
-        if (state.bt.isConnected && state.bt.device) {
-          const name = state.bt.device.name || 'ESC/POS 프린터';
+        // Priority 2: Bluetooth connected (Android SPP or Web Bluetooth BLE)
+        if ((hasAndroidBridge() && state.bt.sppConnected) || (state.bt.isConnected && state.bt.device)) {
+          const name = hasAndroidBridge() ? (state.bt.sppName || 'CPP-3100') : (state.bt.device.name || 'ESC/POS 프린터');
           el.btDot.className = 'w-2 h-2 rounded-full bg-emerald-500';
           el.btBadgeText.textContent = name;
-          el.drawerBtStatus.textContent = `연결됨: ${name}`;
-          el.drawerBtSub.textContent = 'ESC/POS 래스터 출력 준비 완료';
-          el.drawerBtConnectBtn.textContent = '연결 해제';
-          el.btPrintBtnText.textContent = state.bt.isPrinting ? '출력 중...' : `${name}로 출력하기`;
+          el.drawerBtStatus.textContent = `블루투스 연결됨: ${name}`;
+          el.drawerBtSub.textContent = hasAndroidBridge() ? 'Classic Bluetooth SPP 준비 완료' : 'Web Bluetooth BLE 준비 완료';
+          el.drawerBtBtnLabel.textContent = '블루투스 해제';
+          el.drawerUsbBtnLabel.textContent = '유선(USB) 연결';
+          el.btPrintBtnText.textContent = isPrinting ? '출력 중...' : `${name}로 출력하기`;
+          return;
+        }
+
+        // Disconnected state
+        el.btDot.className = 'w-2 h-2 rounded-full bg-neutral-400';
+        el.btBadgeText.textContent = '프린터 연결';
+        el.drawerBtStatus.textContent = '연결된 프린터 없음';
+        el.drawerBtBtnLabel.textContent = '블루투스 연결';
+        el.drawerUsbBtnLabel.textContent = '유선(USB) 연결';
+        el.btPrintBtnText.textContent = '영수증 출력하기';
+
+        if (hasAndroidBridge()) {
+          el.drawerBtSub.textContent = 'Classic BT (SPP) 또는 유선 USB OTG 선택';
         } else {
-          el.btDot.className = 'w-2 h-2 rounded-full bg-neutral-400';
-          el.btBadgeText.textContent = '프린터 미연결';
-          el.drawerBtStatus.textContent = '연결된 프린터 없음';
-          el.drawerBtSub.textContent = 'Android Chrome · BLE GATT / SPP 지원';
-          el.drawerBtConnectBtn.textContent = '프린터 연결';
-          el.btPrintBtnText.textContent = '블루투스 영수증 출력';
+          const hasBle = typeof navigator !== 'undefined' && 'bluetooth' in navigator;
+          const hasUsb = typeof navigator !== 'undefined' && 'usb' in navigator;
+          if (!hasBle && !hasUsb) {
+            el.btDot.className = 'w-2 h-2 rounded-full bg-amber-500';
+            el.btBadgeText.textContent = 'BLE/USB 미지원';
+            el.drawerBtSub.textContent = 'Android Chrome(HTTPS) 또는 APK에서 지원';
+          } else {
+            el.drawerBtSub.textContent = '블루투스(BLE) 또는 유선(WebUSB) 선택';
+          }
         }
       }
 
       async function connectBluetoothPrinter() {
+        if (hasAndroidBridge()) {
+          if (state.bt.sppConnected) {
+            window.AndroidBridge.disconnect();
+            state.bt.sppConnected = false;
+            updateBluetoothUI();
+          } else {
+            openSppDevicePicker();
+          }
+          return;
+        }
+
         if (!('bluetooth' in navigator)) {
           showToast('이 브라우저는 Web Bluetooth를 지원하지 않습니다. 이미지 저장/브라우저 인쇄를 이용해 주세요.', 3200);
           openDrawer();
@@ -1325,7 +1547,14 @@
         }
       }
 
-      el.btQuickBtn.addEventListener('click', connectBluetoothPrinter);
+      el.btQuickBtn.addEventListener('click', () => {
+        if (isAnyPrinterConnected()) {
+          openDrawer();
+        } else {
+          openDrawer();
+          showToast('블루투스 연결 또는 유선(USB) 연결을 선택하세요.');
+        }
+      });
       el.drawerBtConnectBtn.addEventListener('click', connectBluetoothPrinter);
 
       // Build ESC/POS GS v 0 raster command bytes from receiptCanvas
@@ -1375,7 +1604,190 @@
         return buffer;
       }
 
+      function openAndroidUsbPicker() {
+        let devices = [];
+        try {
+          devices = JSON.parse(window.AndroidBridge.getUsbDevices() || '[]');
+        } catch (_) {}
+        el.usbDeviceList.innerHTML = '';
+        if (!devices.length) {
+          el.usbDeviceList.innerHTML = '<p class="text-xs text-neutral-500 text-center py-6">연결된 USB 프린터가 없습니다.<br/>OTG 케이블 연결 및 프린터 전원을 확인하세요.</p>';
+        } else {
+          devices.forEach((d) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'w-full px-3.5 py-3 rounded-2xl border bg-white border-[#141414] shadow-sm text-left transition-colors flex items-center justify-between';
+            btn.innerHTML = `<div><div class="text-xs font-bold">${(d.name || 'USB 프린터').replace(/</g, '&lt;')}</div><div class="text-[11px] text-neutral-500 font-mono">VID:${(d.vid || '')} PID:${(d.pid || '')}</div></div><span class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#141414] text-white">연결</span>`;
+            btn.addEventListener('click', () => {
+              el.usbModalBackdrop.classList.add('hidden');
+              showToast(`${d.name || 'USB 프린터'} 연결 중...`);
+              window.AndroidBridge.connectUsb(d.deviceId);
+            });
+            el.usbDeviceList.appendChild(btn);
+          });
+        }
+        el.usbModalBackdrop.classList.remove('hidden');
+      }
+
+      el.closeUsbModalBtn.addEventListener('click', () => {
+        el.usbModalBackdrop.classList.add('hidden');
+      });
+      el.usbModalBackdrop.addEventListener('click', (e) => {
+        if (e.target === el.usbModalBackdrop) el.usbModalBackdrop.classList.add('hidden');
+      });
+
+      async function connectUsbPrinter() {
+        if (hasAndroidBridge() && typeof window.AndroidBridge.getUsbDevices === 'function') {
+          if (state.usb.androidConnected) {
+            window.AndroidBridge.disconnectUsb();
+            state.usb.androidConnected = false;
+            updateBluetoothUI();
+          } else {
+            openAndroidUsbPicker();
+          }
+          return;
+        }
+
+        if (!('usb' in navigator)) {
+          showToast('이 브라우저는 WebUSB를 지원하지 않습니다. Android Chrome(OTG) 또는 APK를 이용해 주세요.', 3200);
+          return;
+        }
+
+        if (state.usb.isConnected && state.usb.device) {
+          try {
+            await state.usb.device.close();
+          } catch (_) {}
+          state.usb.device = null;
+          state.usb.isConnected = false;
+          state.usb.name = '';
+          updateBluetoothUI();
+          showToast('USB 프린터 연결을 해제했습니다.');
+          return;
+        }
+
+        try {
+          showToast('USB 프린터를 선택해 주세요...');
+          let device;
+          try {
+            device = await navigator.usb.requestDevice({ filters: [{ classCode: 7 }] });
+          } catch (err) {
+            if (err && err.name === 'NotFoundError') {
+              device = await navigator.usb.requestDevice({ filters: [] });
+            } else {
+              throw err;
+            }
+          }
+
+          await device.open();
+          if (device.configuration === null) {
+            await device.selectConfiguration(1);
+          }
+
+          let targetIface = null;
+          let targetEndpoint = null;
+          for (const iface of device.configuration.interfaces) {
+            const alt = iface.alternates[0];
+            if (!alt) continue;
+            const outEp = alt.endpoints.find((ep) => ep.direction === 'out' && ep.type === 'bulk') ||
+                          alt.endpoints.find((ep) => ep.direction === 'out');
+            if (outEp && (alt.interfaceClass === 7 || !targetIface)) {
+              targetIface = iface.interfaceNumber;
+              targetEndpoint = outEp.endpointNumber;
+              if (alt.interfaceClass === 7) break;
+            }
+          }
+
+          if (targetIface === null || targetEndpoint === null) {
+            throw new Error('출력 가능한 USB Bulk OUT 엔드포인트를 찾지 못했습니다.');
+          }
+
+          await device.claimInterface(targetIface);
+          state.usb.device = device;
+          state.usb.interfaceNumber = targetIface;
+          state.usb.endpointNumber = targetEndpoint;
+          state.usb.isConnected = true;
+          state.usb.name = device.productName || 'USB ESC/POS 프린터';
+          updateBluetoothUI();
+          showToast(`${state.usb.name} (WebUSB) 연결 완료!`);
+        } catch (err) {
+          if (err && err.name === 'NotFoundError') {
+            showToast('USB 프린터 선택이 취소되었습니다.');
+          } else {
+            showToast(`USB 연결 실패: ${err.message || 'OTG 연결을 확인하세요'}`, 3200);
+          }
+        }
+      }
+
+      el.drawerUsbConnectBtn.addEventListener('click', connectUsbPrinter);
+
+      async function printToUsb() {
+        if (hasAndroidBridge() && state.usb.androidConnected) {
+          if (state.usb.isPrinting) return;
+          state.usb.isPrinting = true;
+          updateBluetoothUI();
+          el.printProgressWrap.classList.remove('hidden');
+          const payload = buildEscPosRaster(el.receiptCanvas, state.autoCut);
+          window.AndroidBridge.printUsbBase64(uint8ToBase64(payload));
+          return;
+        }
+
+        if (!state.usb.isConnected || !state.usb.device) {
+          await connectUsbPrinter();
+          if (!state.usb.isConnected || !state.usb.device) return;
+        }
+
+        if (state.usb.isPrinting) return;
+        state.usb.isPrinting = true;
+        updateBluetoothUI();
+        el.printProgressWrap.classList.remove('hidden');
+
+        try {
+          const payload = buildEscPosRaster(el.receiptCanvas, state.autoCut);
+          const chunkSize = 512;
+          const total = payload.length;
+          for (let i = 0; i < total; i += chunkSize) {
+            const chunk = payload.slice(i, i + chunkSize);
+            await state.usb.device.transferOut(state.usb.endpointNumber, chunk);
+            const pct = Math.min(100, Math.round(((i + chunk.length) / total) * 100));
+            el.printProgressPct.textContent = `${pct}%`;
+            el.printProgressBar.style.width = `${pct}%`;
+          }
+          showToast('USB 영수증 출력이 완료되었습니다!');
+        } catch (err) {
+          showToast(`USB 출력 오류: ${err.message || '연결을 확인하세요'}`, 3200);
+        } finally {
+          state.usb.isPrinting = false;
+          updateBluetoothUI();
+          setTimeout(() => {
+            el.printProgressWrap.classList.add('hidden');
+            el.printProgressBar.style.width = '0%';
+          }, 1200);
+        }
+      }
+
+      async function printReceiptAuto() {
+        if ((hasAndroidBridge() && state.usb.androidConnected) || state.usb.isConnected) {
+          await printToUsb();
+        } else if ((hasAndroidBridge() && state.bt.sppConnected) || (state.bt.isConnected && state.bt.characteristic)) {
+          await printToBluetooth();
+        }
+      }
+
       async function printToBluetooth() {
+        if (hasAndroidBridge()) {
+          if (!state.bt.sppConnected) {
+            openSppDevicePicker();
+            return;
+          }
+          if (state.bt.isPrinting) return;
+          state.bt.isPrinting = true;
+          updateBluetoothUI();
+          el.printProgressWrap.classList.remove('hidden');
+          const payload = buildEscPosRaster(el.receiptCanvas, state.autoCut);
+          window.AndroidBridge.printBase64(uint8ToBase64(payload));
+          return;
+        }
+
         if (!('bluetooth' in navigator)) {
           showToast('Web Bluetooth 미지원 환경입니다. 이미지 저장 또는 브라우저 인쇄를 이용해 주세요.', 3200);
           return;
@@ -1423,7 +1835,16 @@
         }
       }
 
-      el.btPrintBtn.addEventListener('click', printToBluetooth);
+      el.btPrintBtn.addEventListener('click', () => {
+        if ((hasAndroidBridge() && state.usb.androidConnected) || state.usb.isConnected) {
+          printToUsb();
+        } else if ((hasAndroidBridge() && state.bt.sppConnected) || (state.bt.isConnected && state.bt.characteristic)) {
+          printToBluetooth();
+        } else {
+          openDrawer();
+          showToast('먼저 블루투스 또는 유선(USB) 프린터를 연결해 주세요.');
+        }
+      });
 
       // ---------- Fallbacks: PNG Download & Browser Print ----------
       el.savePngBtn.addEventListener('click', () => {
